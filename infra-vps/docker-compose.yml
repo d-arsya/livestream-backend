@@ -50,8 +50,9 @@ services:
     ports:
       - "${WEBRTC_HOST_PORT}:${WEBRTC_PUBLIC_PORT}/udp"
       - "${WEBRTC_HOST_PORT}:${WEBRTC_PUBLIC_PORT}/tcp"
-    mem_limit: 256m
-    memswap_limit: 256m
+    # ~4 MB RSS per viewer (load test); 256m froze at ~100 viewers
+    mem_limit: 768m
+    memswap_limit: 768m
     cpus: 1.0
     networks: [traefik-public]
     logging: *logging
