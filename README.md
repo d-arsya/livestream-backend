@@ -49,7 +49,15 @@ backend  ──GET (Basic auth)──▶ mediamtx:9997/v3/paths/get/live      (h
 | GET | `/api/config` | `{whipUrl, whepUrl, iceServers}` untuk frontend |
 | GET | `/api/stream/status` | `{live, since}` dari API MediaMTX (publik, tanpa jumlah penonton) |
 | POST | `/api/broadcast/auth` | body `{"token":"..."}` → 200 / 401 |
-| GET | `/api/broadcast/stats` | `Authorization: Bearer <token>` → `{live, viewers}` untuk halaman `/cam` (jumlah penonton hanya di memori MediaMTX) |
+| GET | `/api/broadcast/stats` | `Authorization: Bearer <token>` → `{live, viewers}` untuk halaman `/cam` |
+| POST | `/api/viewer/heartbeat` | `{browser, tab}` tiap 5 detik selama tab penonton terlihat |
+| POST | `/api/viewer/leave` | `{browser, tab}` saat tab disembunyikan/ditutup (sendBeacon) |
+
+Hitungan penonton disimpan **di memori backend saja** (hilang saat restart, tanpa database):
+- 1 browser = 1 penonton, berapa pun tab yang dibuka (id browser di `localStorage`).
+- Hanya tab yang **terlihat** yang dihitung. Pindah tab/aplikasi atau tutup tab langsung mengurangi hitungan.
+- Browser yang mati tanpa sempat kirim `leave` (umum di HP) hilang otomatis setelah 15 detik.
+- Tab yang tersembunyi juga memutus video-nya supaya tidak memakan upload VPS.
 | POST | `/internal/mediamtx/auth` | hook auth MediaMTX (internal saja) |
 
 Aturan izin:

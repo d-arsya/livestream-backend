@@ -12,8 +12,9 @@ import (
 )
 
 type api struct {
-	cfg    config
-	client *http.Client
+	cfg      config
+	client   *http.Client
+	presence *presence
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -93,7 +94,8 @@ func (a *api) streamStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, streamStatus{Live: p.Available, Since: p.AvailableTime})
 }
 
-// broadcastStats is for the broadcaster only (Bearer token): live state + viewer count.
+// broadcastStats is for the broadcaster only (Bearer token): live state + viewer count
+// (distinct browsers with a visible tab, from in-memory presence).
 func (a *api) broadcastStats(w http.ResponseWriter, r *http.Request) {
 	if !a.tokenOK(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "token salah"})
@@ -105,7 +107,7 @@ func (a *api) broadcastStats(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "media server error"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"live": p.Available, "viewers": p.ReaderCount})
+	writeJSON(w, http.StatusOK, map[string]any{"live": p.Available, "viewers": a.presence.count(time.Now())})
 }
 
 func (a *api) broadcastAuth(w http.ResponseWriter, r *http.Request) {

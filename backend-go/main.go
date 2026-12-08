@@ -74,13 +74,15 @@ func cors(origins map[string]bool, next http.Handler) http.Handler {
 }
 
 func newMux(c config) http.Handler {
-	a := &api{cfg: c, client: &http.Client{Timeout: 3 * time.Second}}
+	a := &api{cfg: c, client: &http.Client{Timeout: 3 * time.Second}, presence: newPresence()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", a.health)
 	mux.HandleFunc("GET /api/config", a.clientConfig)
 	mux.HandleFunc("GET /api/stream/status", a.streamStatus)
 	mux.HandleFunc("POST /api/broadcast/auth", a.broadcastAuth)
 	mux.HandleFunc("GET /api/broadcast/stats", a.broadcastStats)
+	mux.HandleFunc("POST /api/viewer/heartbeat", a.viewerHeartbeat)
+	mux.HandleFunc("POST /api/viewer/leave", a.viewerLeave)
 	// Called by MediaMTX over the docker network only; Traefik routes just /api and /health.
 	mux.HandleFunc("POST /internal/mediamtx/auth", a.mediamtxAuth)
 	return cors(c.origins, mux)

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testToken = "0123456789abcdef0123456789abcdef"
@@ -159,8 +160,50 @@ func TestBroadcastStats(t *testing.T) {
 	if got := do(h, "GET", "/api/broadcast/stats", "", map[string]string{"Authorization": "Bearer wrong"}).Code; got != 401 {
 		t.Errorf("wrong token: got %d", got)
 	}
+	for _, tab := range []string{"tab-aaaa1", "tab-bbbb2"} { // same browser, two tabs = one viewer
+		do(h, "POST", "/api/viewer/heartbeat", `{"browser":"browser-1","tab":"`+tab+`"}`, nil)
+	}
+	do(h, "POST", "/api/viewer/heartbeat", `{"browser":"browser-2","tab":"tab-cccc3"}`, nil)
 	rec := do(h, "GET", "/api/broadcast/stats", "", map[string]string{"Authorization": "Bearer " + testToken})
-	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"live":true,"viewers":4}` {
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"live":true,"viewers":2}` {
 		t.Errorf("stats: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPresence(t *testing.T) {
+	p := newPresence()
+	now := time.Now()
+	p.beat("browser-1", "tab-1", now)
+	p.beat("browser-1", "tab-2", now)
+	p.beat("browser-2", "tab-3", now)
+	if n := p.count(now); n != 2 {
+		t.Fatalf("2 browsers, 3 tabs: got %d", n)
+	}
+	p.leave("browser-1", "tab-1") // other tab still visible
+	if n := p.count(now); n != 2 {
+		t.Fatalf("one tab left: got %d", n)
+	}
+	p.leave("browser-1", "tab-2")
+	if n := p.count(now); n != 1 {
+		t.Fatalf("all tabs left: got %d", n)
+	}
+	if n := p.count(now.Add(presenceTTL + time.Second)); n != 0 {
+		t.Fatalf("expired: got %d", n)
+	}
+}
+
+func TestPresenceEndpoints(t *testing.T) {
+	h := testServer(t, nil)
+	if got := do(h, "POST", "/api/viewer/heartbeat", `{"browser":"x","tab":"tab-1234"}`, nil).Code; got != 400 {
+		t.Errorf("short id: got %d", got)
+	}
+	if got := do(h, "POST", "/api/viewer/heartbeat", `{"browser":"bad id with spaces","tab":"tab-1234"}`, nil).Code; got != 400 {
+		t.Errorf("bad id: got %d", got)
+	}
+	if got := do(h, "POST", "/api/viewer/heartbeat", `{"browser":"browser-1","tab":"tab-1234"}`, nil).Code; got != 204 {
+		t.Errorf("heartbeat: got %d", got)
+	}
+	if got := do(h, "POST", "/api/viewer/leave", `{"browser":"browser-1","tab":"tab-1234"}`, nil).Code; got != 204 {
+		t.Errorf("leave: got %d", got)
 	}
 }
