@@ -1,0 +1,71 @@
+# Jalankan di VPS: /media/livestream/{docker-compose.yml,mediamtx.yml,.env}
+# Image backend di-build di lokal lalu di-load ke VPS oleh deploy.sh (jangan build di VPS).
+name: livestream
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  backend:
+    image: localhost/livestream-backend:${BACKEND_TAG:?BACKEND_TAG belum di-set, jalankan deploy.sh}
+    container_name: livestream-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8080"
+      PUBLIC_BASE_URL: https://${PUBLIC_HOST}
+      MEDIAMTX_API_URL: http://livestream-mediamtx:9997
+      STREAM_PATH: live
+    mem_limit: 32m
+    memswap_limit: 32m
+    cpus: 0.25
+    networks: [traefik-public]
+    logging: *logging
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - "traefik.http.routers.livestream-api.rule=Host(`${PUBLIC_HOST}`) && (PathPrefix(`/api`) || Path(`/health`))"
+      - traefik.http.routers.livestream-api.entrypoints=websecure
+      - traefik.http.routers.livestream-api.tls.certresolver=cloudflare
+      - traefik.http.routers.livestream-api.priority=100
+      - traefik.http.routers.livestream-api.service=livestream-api
+      - traefik.http.services.livestream-api.loadbalancer.server.port=8080
+
+  mediamtx:
+    image: docker.io/bluenviron/mediamtx:1.22.1
+    container_name: livestream-mediamtx
+    restart: unless-stopped
+    depends_on: [backend]
+    environment:
+      MTX_WEBRTCLOCALUDPADDRESS: :${WEBRTC_PUBLIC_PORT}
+      MTX_WEBRTCLOCALTCPADDRESS: :${WEBRTC_PUBLIC_PORT}
+      MTX_WEBRTCADDITIONALHOSTS: ${WEBRTC_PUBLIC_IP}
+      MTX_WEBRTCALLOWORIGINS: ${FRONTEND_ORIGIN}
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    # NAT: WEBRTC_PUBLIC_IP:WEBRTC_PUBLIC_PORT -> VPS:WEBRTC_HOST_PORT -> container:WEBRTC_PUBLIC_PORT
+    ports:
+      - "${WEBRTC_HOST_PORT}:${WEBRTC_PUBLIC_PORT}/udp"
+      - "${WEBRTC_HOST_PORT}:${WEBRTC_PUBLIC_PORT}/tcp"
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1.0
+    networks: [traefik-public]
+    logging: *logging
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      # WHIP: /live/whip, WHEP: /live/whep (+ /live/whep/<session> untuk PATCH/DELETE)
+      - "traefik.http.routers.livestream-media.rule=Host(`${PUBLIC_HOST}`) && PathPrefix(`/live/`)"
+      - traefik.http.routers.livestream-media.entrypoints=websecure
+      - traefik.http.routers.livestream-media.tls.certresolver=cloudflare
+      - traefik.http.routers.livestream-media.priority=50
+      - traefik.http.routers.livestream-media.service=livestream-media
+      - traefik.http.services.livestream-media.loadbalancer.server.port=8889
+
+networks:
+  traefik-public:
+    external: true

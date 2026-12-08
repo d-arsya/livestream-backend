@@ -1,0 +1,47 @@
+# MediaMTX v1.22.x — live WebRTC satu-ke-banyak (WHIP publish, WHEP nonton).
+# Pass-through: tanpa transcoding, tanpa rekaman, protokol lain dimatikan.
+# Nilai yang tergantung server (port ICE, IP publik NAT, origin frontend) di-set
+# lewat env MTX_* di docker-compose.yml, sumbernya .env.
+
+logLevel: info
+logDestinations: [stdout]
+
+# Semua izin ditanya ke backend-go (publish butuh token, read publik, api pakai token).
+authMethod: http
+authHTTPAddress: http://livestream-backend:8080/internal/mediamtx/auth
+authHTTPExclude: []
+
+# Control API hanya di jaringan docker (tidak di-publish, tidak di-route Traefik).
+api: true
+apiAddress: :9997
+
+metrics: false
+pprof: false
+playback: false
+rtsp: false
+rtmp: false
+hls: false
+srt: false
+moq: false
+
+webrtc: true
+# HTTP signaling WHIP/WHEP; TLS diurus Traefik + Cloudflare.
+webrtcAddress: :8889
+webrtcEncryption: false
+webrtcAllowOrigins: ["*"]                  # ditimpa MTX_WEBRTCALLOWORIGINS
+webrtcTrustedProxies: [172.18.0.0/16]      # subnet jaringan traefik-public
+# Port ICE di dalam container HARUS sama dengan port publik NAT, karena
+# MediaMTX mengiklankan port listen-nya sendiri di kandidat ICE.
+webrtcLocalUDPAddress: :8189               # ditimpa MTX_WEBRTCLOCALUDPADDRESS
+webrtcLocalTCPAddress: :8189               # ditimpa MTX_WEBRTCLOCALTCPADDRESS (fallback kalau UDP diblokir)
+# IP interface container (172.x) tidak berguna untuk klien; hanya kirim IP publik NAT.
+webrtcIPsFromInterfaces: false
+webrtcAdditionalHosts: []                  # ditimpa MTX_WEBRTCADDITIONALHOSTS
+
+pathDefaults:
+  record: false
+
+# Hanya satu path. Path lain ditolak.
+paths:
+  live:
+    source: publisher
