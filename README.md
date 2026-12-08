@@ -47,8 +47,9 @@ backend  ──GET (Basic auth)──▶ mediamtx:9997/v3/paths/get/live      (h
 |---|---|---|
 | GET | `/health` | `{"status":"ok"}` |
 | GET | `/api/config` | `{whipUrl, whepUrl, iceServers}` untuk frontend |
-| GET | `/api/stream/status` | `{live, viewers, since}` dari API MediaMTX |
+| GET | `/api/stream/status` | `{live, since}` dari API MediaMTX (publik, tanpa jumlah penonton) |
 | POST | `/api/broadcast/auth` | body `{"token":"..."}` → 200 / 401 |
+| GET | `/api/broadcast/stats` | `Authorization: Bearer <token>` → `{live, viewers}` untuk halaman `/cam` (jumlah penonton hanya di memori MediaMTX) |
 | POST | `/internal/mediamtx/auth` | hook auth MediaMTX (internal saja) |
 
 Aturan izin:
@@ -139,7 +140,7 @@ Jalankan berurutan.
 **Uji banyak penonton**
 - [ ] Buka https://pantau.arsyadkamaluddin.com di 2–3 device sekaligus (Wi-Fi + data seluler), muncul `LIVE` dan video berjalan.
 - [ ] Tekan **Aktifkan Suara**, audio terdengar.
-- [ ] `curl https://live-api.arsyadkamaluddin.com/api/stream/status` → `viewers` = jumlah penonton.
+- [ ] Halaman `/cam` menampilkan jumlah penonton (berubah dengan efek saat ada yang masuk/keluar) dan kualitas kirim. Atau: `curl -H "Authorization: Bearer $TOKEN" https://live-api.arsyadkamaluddin.com/api/broadcast/stats`.
 - [ ] Berhenti Siaran → penonton jadi `Offline`. Mulai lagi → penonton tersambung otomatis tanpa refresh.
 - [ ] Debug: `chrome://webrtc-internals` → selected candidate pair remote = `45.158.126.130:38189` (udp).
 

@@ -62,7 +62,7 @@ func cors(origins map[string]bool, next http.Handler) http.Handler {
 		if o := r.Header.Get("Origin"); origins[o] {
 			h.Set("Access-Control-Allow-Origin", o)
 			h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-			h.Set("Access-Control-Allow-Headers", "Content-Type")
+			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 			h.Set("Access-Control-Max-Age", "600")
 		}
 		if r.Method == http.MethodOptions {
@@ -80,6 +80,7 @@ func newMux(c config) http.Handler {
 	mux.HandleFunc("GET /api/config", a.clientConfig)
 	mux.HandleFunc("GET /api/stream/status", a.streamStatus)
 	mux.HandleFunc("POST /api/broadcast/auth", a.broadcastAuth)
+	mux.HandleFunc("GET /api/broadcast/stats", a.broadcastStats)
 	// Called by MediaMTX over the docker network only; Traefik routes just /api and /health.
 	mux.HandleFunc("POST /internal/mediamtx/auth", a.mediamtxAuth)
 	return cors(c.origins, mux)

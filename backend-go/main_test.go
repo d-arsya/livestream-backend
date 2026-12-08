@@ -91,7 +91,7 @@ func TestCORS(t *testing.T) {
 		t.Errorf("foreign origin got ACAO %q", rec.Header().Get("Access-Control-Allow-Origin"))
 	}
 	rec = do(h, "OPTIONS", "/api/broadcast/auth", "", map[string]string{"Origin": "https://pantau.example.com"})
-	if rec.Code != 204 || rec.Header().Get("Access-Control-Allow-Headers") != "Content-Type" {
+	if rec.Code != 204 || rec.Header().Get("Access-Control-Allow-Headers") != "Authorization, Content-Type" {
 		t.Errorf("preflight: code %d headers %v", rec.Code, rec.Header())
 	}
 }
@@ -109,7 +109,7 @@ func TestStreamStatus(t *testing.T) {
 				return
 			}
 			w.Write([]byte(`{"name":"live","available":true,"availableTime":"2026-12-08T10:00:00Z","readerCount":3}`))
-		}, 200, streamStatus{Live: true, Viewers: 3}},
+		}, 200, streamStatus{Live: true}},
 		{"no publisher", func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(404)
 			w.Write([]byte(`{"error":"path not found"}`))
@@ -129,7 +129,7 @@ func TestStreamStatus(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
-		if got.Live != tc.want.Live || got.Viewers != tc.want.Viewers {
+		if got.Live != tc.want.Live || strings.Contains(rec.Body.String(), "viewers") {
 			t.Errorf("%s: got %+v want %+v", tc.name, got, tc.want)
 		}
 	}
@@ -146,5 +146,21 @@ func TestClientConfig(t *testing.T) {
 	}
 	if got.WhipURL != "https://live-api.example.com/live/whip" || got.WhepURL != "https://live-api.example.com/live/whep" || len(got.IceServers) != 1 {
 		t.Errorf("config: %+v", got)
+	}
+}
+
+func TestBroadcastStats(t *testing.T) {
+	h := testServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"available":true,"readerCount":4}`))
+	})
+	if got := do(h, "GET", "/api/broadcast/stats", "", nil).Code; got != 401 {
+		t.Errorf("no token: got %d", got)
+	}
+	if got := do(h, "GET", "/api/broadcast/stats", "", map[string]string{"Authorization": "Bearer wrong"}).Code; got != 401 {
+		t.Errorf("wrong token: got %d", got)
+	}
+	rec := do(h, "GET", "/api/broadcast/stats", "", map[string]string{"Authorization": "Bearer " + testToken})
+	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"live":true,"viewers":4}` {
+		t.Errorf("stats: %d %s", rec.Code, rec.Body.String())
 	}
 }

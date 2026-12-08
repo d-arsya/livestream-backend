@@ -3,9 +3,11 @@ package main
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -46,43 +48,64 @@ func (a *api) clientConfig(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
+// streamStatus is public: viewers never see the audience size.
 type streamStatus struct {
-	Live    bool       `json:"live"`
-	Viewers uint64     `json:"viewers"`
-	Since   *time.Time `json:"since"`
+	Live  bool       `json:"live"`
+	Since *time.Time `json:"since"`
 }
 
-// streamStatus asks the MediaMTX control API whether the path has a publisher.
-func (a *api) streamStatus(w http.ResponseWriter, r *http.Request) {
+type pathInfo struct {
+	Available     bool       `json:"available"`
+	AvailableTime *time.Time `json:"availableTime"`
+	ReaderCount   uint64     `json:"readerCount"`
+}
+
+// fetchPath asks the MediaMTX control API about the stream path. The reader count lives
+// only in MediaMTX's memory, so no storage is needed. A missing path means "not live".
+func (a *api) fetchPath(r *http.Request) (pathInfo, error) {
+	var p pathInfo
 	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet,
 		a.cfg.mediamtxAPI+"/v3/paths/get/"+url.PathEscape(a.cfg.streamPath), nil)
 	// MediaMTX forwards these credentials to mediamtxAuth with action=api.
 	req.SetBasicAuth("backend", a.cfg.broadcastToken)
 	res, err := a.client.Do(req)
 	if err != nil {
-		log.Printf("mediamtx api: %v", err)
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "media server unreachable"})
-		return
+		return p, err
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusOK:
-		var p struct {
-			Available     bool       `json:"available"`
-			AvailableTime *time.Time `json:"availableTime"`
-			ReaderCount   uint64     `json:"readerCount"`
-		}
-		if err := json.NewDecoder(res.Body).Decode(&p); err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "bad media server response"})
-			return
-		}
-		writeJSON(w, http.StatusOK, streamStatus{Live: p.Available, Viewers: p.ReaderCount, Since: p.AvailableTime})
+		return p, json.NewDecoder(res.Body).Decode(&p)
 	case http.StatusNotFound:
-		writeJSON(w, http.StatusOK, streamStatus{})
+		return p, nil
 	default:
-		log.Printf("mediamtx api: unexpected status %d", res.StatusCode)
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "media server error"})
+		return p, fmt.Errorf("unexpected status %d", res.StatusCode)
 	}
+}
+
+func (a *api) streamStatus(w http.ResponseWriter, r *http.Request) {
+	p, err := a.fetchPath(r)
+	if err != nil {
+		log.Printf("mediamtx api: %v", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "media server error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, streamStatus{Live: p.Available, Since: p.AvailableTime})
+}
+
+// broadcastStats is for the broadcaster only (Bearer token): live state + viewer count.
+func (a *api) broadcastStats(w http.ResponseWriter, r *http.Request) {
+	if !a.tokenOK(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "token salah"})
+		return
+	}
+	p, err := a.fetchPath(r)
+	if err != nil {
+		log.Printf("mediamtx api: %v", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "media server error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"live": p.Available, "viewers": p.ReaderCount})
 }
 
 func (a *api) broadcastAuth(w http.ResponseWriter, r *http.Request) {
