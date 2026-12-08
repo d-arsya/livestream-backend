@@ -134,7 +134,7 @@ Jalankan berurutan.
 
 **Uji kamera (HP / laptop)**
 - [ ] Buka https://pantau.arsyadkamaluddin.com/cam, masukkan password, Nyalakan Kamera, Mulai Siaran → badge `LIVE`.
-- [ ] Log MediaMTX: `is publishing to path 'live', 2 tracks (H264, Opus)`, kandidat lokal `45.158.126.130/38189`.
+- [ ] Log MediaMTX (`ssh roja 'docker logs -f livestream-mediamtx'`): `is publishing to path 'live'` dan `stream is available and online, 2 tracks (Opus, H264)`.
 
 **Uji banyak penonton**
 - [ ] Buka https://pantau.arsyadkamaluddin.com di 2–3 device sekaligus (Wi-Fi + data seluler), muncul `LIVE` dan video berjalan.
